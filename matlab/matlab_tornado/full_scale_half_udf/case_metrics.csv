@@ -1,0 +1,2 @@
+MeanRadialInlet_mps,ReRadius,ReInletHeight,MaximumSwirl_mps,FinalSwirl_mps,MaximumDivergence,MaximumRelativeFluxError,MaximumRateDt,FinalVelocityChange20s,VelocityChange400to600,MaximumAmplitudeDifference,FinalAmplitudeDifference
+6.7288991084064,358874619.115008,134577982.168128,74.1249020547148,62.0420711431712,2.79509748679629e-12,1.1061757319241e-12,0.2104680472129,0.0269463863064674,0.1944566844811,0.0331224542684436,0.0129781900063595
