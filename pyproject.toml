@@ -1,10 +1,39 @@
 [project]
 name = "hhl"
 version = "0.1.0"
-description = "Prof. Li unstable-shear test cases exported as HHL linear systems"
+description = "Navier-Stokes test cases (unstable shear, axisymmetric tornado) exported as linear systems for HHL solvers"
+readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
     "scipy>=1.18.1",
 ]
+
+[project.scripts]
+tornado = "hhl.tornado.cli:main"
+shear-minimal = "hhl.shear.minimal:main"
+shear-multislab = "hhl.shear.reduced_multislab:main"
+
+[build-system]
+requires = ["uv_build"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-xdist>=3.9.0",
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+# Short lambdas and names such as I and l follow the MATLAB originals.
+ignore = ["E731", "E741"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

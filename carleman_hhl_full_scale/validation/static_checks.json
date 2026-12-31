@@ -1,5 +1,0 @@
-{
-  "parser": "tree-sitter-matlab",
-  "matlabFilesChecked": 35,
-  "parseErrors": []
-}
