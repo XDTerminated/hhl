@@ -28,6 +28,7 @@ from .config import OUTPUT_DIR, tornado_config
 from .core import (KINDS, _split, tornado_error, tornado_homogeneous_projection, tornado_marching_rhs,
                    tornado_operator, tornado_project, tornado_transport_samples)
 from .io import load_results, loadmat_struct, savemat_struct, write_table
+from .marching import _existing_run, _finish, _restore, _save_partial
 
 EPS = np.finfo(float).eps
 F = lambda a, shape: np.reshape(a, shape, order="F")  # MATLAB reshape
@@ -175,7 +176,13 @@ def run_tornado_carleman_continuation(m, y0, startTime, endTime, window, perturb
     assert abs(nw * dt - window) < 1e-10 and steps % nw == 0
     assert round(startTime / dt) % nw == 0, "Continuation must be on a completed window."
     stride = int(round(options.snapshotSeconds / dt)); saved = np.arange(0, steps + 1, stride)
-    assert saved[-1] == steps
+    assert saved[-1] == steps and stride % nw == 0, "Snapshots must fall on completed windows."
+    done, partial = _existing_run(options.outputFile, y0, startTime=startTime, endTime=endTime,
+                                  windowSeconds=window, dt=dt)
+    if done is not None:
+        if not quiet:
+            print(f"Already complete: {os.path.normpath(options.outputFile)}", flush=True)
+        return done
     cfg = SimpleNamespace(**vars(m.c)); cfg.T = endTime
     run = SimpleNamespace(config=cfg, startTime=startTime, endTime=endTime, windowSeconds=window,
                           perturbed=bool(perturbed), order=2)
@@ -193,8 +200,13 @@ def run_tornado_carleman_continuation(m, y0, startTime, endTime, window, perturb
             idx = int(np.argmin(np.abs(reference.t - run.t[j]))); assert abs(reference.t[idx] - run.t[j]) < 1e-8
             run.snapshotError[j] = tornado_error(m, y, reference.snapshots[:, idx])
 
-    record(0)
-    for k in range(1, steps + 1):
+    record(0); start = 0; lastSave = timer
+    if partial is not None:
+        j = _restore(run, partial, ["snapshots", "snapshotError"],
+                     ["maximumRateDt", "maxBranchViolationCount", "maxBranchViolationSpeed"])
+        y = run.snapshots[:, j].copy(); start = int(saved[j])
+        print(f"Resuming {os.path.basename(options.outputFile)} from t={run.t[j]:g} s", flush=True)
+    for k in range(start + 1, steps + 1):
         if (k - 1) % nw == 0:
             center = y; ctx = tornado_carleman_physical_context(m, center)
             a = np.zeros(m.ny); S = None; weights = None
@@ -209,6 +221,7 @@ def run_tornado_carleman_continuation(m, y0, startTime, endTime, window, perturb
             run.maxBranchViolationSpeed = max(run.maxBranchViolationSpeed, speed)
         if k % stride == 0:
             record(k // stride)
+            lastSave = _save_partial(run, options.outputFile, k // stride, saved.size, lastSave)
         if k % int(round(options.progressSeconds / dt)) == 0:
             if options.outputFile:
                 savemat_struct(options.outputFile + ".checkpoint.mat", checkpoint=SimpleNamespace(
@@ -218,22 +231,26 @@ def run_tornado_carleman_continuation(m, y0, startTime, endTime, window, perturb
                       f"{endTime:g} s, elapsed {time.perf_counter() - timer:.1f} s.", flush=True)
     run.final = y; run.status = "complete"; run.seconds = time.perf_counter() - timer
     run.maxFactorColumns = 2 * nw
-    if options.outputFile:
-        savemat_struct(options.outputFile, run=run)
+    _finish(run, options.outputFile)
     return run
 
 
 def run_tornado_restarted_carleman(m, setup, reference, outputDir):
     """Own-state order-2 lifts reset by windows, 200 -> 210 s (0.05 s, 0.10 s, perturbed 0.05 s)."""
     studies = []
+    from .perturbation import load_run
     for window, amplitude in ((0.05, 0), (0.1, 0), (0.05, 1)):
+        name = f"restarted_carleman_window{round(1000 * window):03d}ms_perturbed{int(bool(amplitude))}.mat"
+        if os.path.isfile(os.path.join(outputDir, name)):
+            studies.append(load_run(outputDir, name)); print(f"Already complete: {name}", flush=True)
+            continue
         y0 = setup.initialVelocity + amplitude * setup.initialPerturbation
         run = run_tornado_carleman_continuation(
             m, y0, 200, 210, window, bool(amplitude), SimpleNamespace(snapshotSeconds=1.0, progressSeconds=1.0),
             None if amplitude else reference)
         run.N = np.nan; run.snapshotError = np.nan_to_num(run.snapshotError)
-        name = f"restarted_carleman_window{round(1000 * window):03d}ms_perturbed{int(bool(amplitude))}.mat"
         savemat_struct(os.path.join(outputDir, name), run=run); studies.append(run)
+        print(f"Saved {name}", flush=True)
     return studies
 
 

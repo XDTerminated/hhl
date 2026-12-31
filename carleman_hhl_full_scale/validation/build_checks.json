@@ -1,0 +1,7 @@
+{
+  "fullGridPolynomialIdentityError": 1.2158525561364557e-15,
+  "savedMatlabReplayRelativeError": 7.725772975923488e-16,
+  "matlabExecution": "Native MATLAB algebra, full-grid, rebuild and interface checks passed after license restoration",
+  "hhlExecution": false,
+  "genericDegree2CoefficientFitError": 3.0467987022359185e-16
+}

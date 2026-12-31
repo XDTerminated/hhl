@@ -5,6 +5,7 @@ tornado_predictor_blocks.m, tornado_implicit_context.m, tornado_implicit_predict
 tornado_increment_sampling.m, run_tornado_continuation.m and run_tornado_implicit.m.
 """
 
+import os
 import time
 from types import SimpleNamespace
 
@@ -146,6 +147,56 @@ def _checkpoint(outputFile, **fields):
         savemat_struct(outputFile + ".checkpoint.mat", checkpoint=SimpleNamespace(**fields))
 
 
+# Resume support: a run with an outputFile saves itself to <outputFile>.partial.mat about every
+# PARTIAL_SAVE_SECONDS of wall time, at a snapshot. Calling the same run again returns a finished
+# output as is, or continues from the partial one. Restarting from a saved state is exact.
+PARTIAL_SAVE_SECONDS = 600.0
+
+
+def _existing_run(outputFile, y0, **expect):
+    """(finished run or None, partial run to resume or None) for this outputFile and these settings."""
+    if not outputFile:
+        return None, None
+    from .perturbation import load_run
+    for path, status in ((outputFile, "complete"), (outputFile + ".partial.mat", "partial")):
+        if not os.path.isfile(path):
+            continue
+        try:
+            run = load_run(os.path.dirname(path), os.path.basename(path))
+        except Exception:  # an unreadable file (e.g. a save cut off mid-write) is ignored
+            continue
+        value = lambda k: getattr(run, k) if hasattr(run, k) else getattr(run.config, k)
+        same = (str(run.status) == status
+                and all(abs(float(value(k)) - float(v)) < 1e-9 for k, v in expect.items())
+                and np.linalg.norm(np.ravel(run.initialVelocity) - y0) <= 1e-14 * max(np.linalg.norm(y0), 1e-300))
+        if same:
+            return (run, None) if status == "complete" else (None, run)
+    return None, None
+
+
+def _restore(run, partial, arrays, scalars):
+    for name in arrays:
+        setattr(run, name, np.asarray(getattr(partial, name), dtype=float).reshape(getattr(run, name).shape))
+    for name in scalars:
+        setattr(run, name, type(getattr(run, name))(getattr(partial, name)))
+    return int(partial.count)
+
+
+def _save_partial(run, outputFile, count, total, lastSave):
+    if outputFile and count < total - 1 and time.perf_counter() - lastSave >= PARTIAL_SAVE_SECONDS:
+        run.count = count; status = run.status; run.status = "partial"
+        savemat_struct(outputFile + ".partial.mat", run=run)
+        run.status = status
+        return time.perf_counter()
+    return lastSave
+
+
+def _finish(run, outputFile):
+    _save(run, outputFile)
+    if outputFile and os.path.isfile(outputFile + ".partial.mat"):
+        os.remove(outputFile + ".partial.mat")
+
+
 def run_tornado_continuation(m, y0, startTime, endTime, N, opts=None, reference=None, quiet=False):
     """Absolute-time restart of reference (N=1) or frozen (N>1) marching."""
     opts = _opts(opts, snapshotSeconds=1.0, progressSeconds=20.0, outputFile="")
@@ -154,6 +205,11 @@ def run_tornado_continuation(m, y0, startTime, endTime, N, opts=None, reference=
     assert round(startTime / dt) % N == 0, "Restart must align with the frozen-window boundary."
     stride = int(round(opts.snapshotSeconds / dt)); assert abs(stride * dt - opts.snapshotSeconds) < 1e-10
     saveSteps = np.unique(np.concatenate([np.arange(0, nt + 1, stride), [nt]]))
+    done, partial = _existing_run(opts.outputFile, y0, startTime=startTime, endTime=endTime, N=N, dt=dt)
+    if done is not None:
+        if not quiet:
+            print(f"Already complete: {os.path.normpath(opts.outputFile)}", flush=True)
+        return done
     cfg = SimpleNamespace(**vars(m.c)); cfg.T = endTime
     run = SimpleNamespace(config=cfg, startTime=startTime, endTime=endTime, N=N)
     run.snapshotSteps = int(round(startTime / dt)) + saveSteps
@@ -186,9 +242,14 @@ def run_tornado_continuation(m, y0, startTime, endTime, N, opts=None, reference=
             run.snapshotError[k] = tornado_error(m, y, reference.snapshots[:, index])
 
     record(impulse)
-    clock = time.perf_counter()
+    start = 0
+    if partial is not None:
+        state.count = _restore(run, partial, ["snapshots", "pressureSnapshots"] + names, ["maximumRateDt"])
+        state.y = run.snapshots[:, state.count].copy(); start = int(saveSteps[state.count])
+        print(f"Resuming {os.path.basename(opts.outputFile)} from t={run.t[state.count]:g} s", flush=True)
+    clock = lastSave = time.perf_counter()
     progress = max(1, int(round(opts.progressSeconds / dt)))
-    for step in range(1, nt + 1):
+    for step in range(start + 1, nt + 1):
         y = state.y
         if N == 1:
             rhs, st, f = tornado_marching_rhs(m, y); rate = st.rate
@@ -213,6 +274,7 @@ def run_tornado_continuation(m, y0, startTime, endTime, N, opts=None, reference=
         assert np.all(np.isfinite(state.y)), "Nonfinite velocity in continuation."
         if state.count < saveSteps.size - 1 and step == saveSteps[state.count + 1]:
             state.count += 1; record(impulse)
+            lastSave = _save_partial(run, opts.outputFile, state.count, saveSteps.size, lastSave)
         if step % progress == 0:
             if not quiet:
                 print(f"Continuation N={N}: t={startTime + step * dt:g} / {endTime:g} s, "
@@ -222,7 +284,7 @@ def run_tornado_continuation(m, y0, startTime, endTime, N, opts=None, reference=
     run.pressure = m.c.rho * impulse / dt
     f = tornado_fields(m, state.y)
     run.finalFields = SimpleNamespace(uz=f.uz, ur=f.ur, utheta=f.utheta, uzCell=f.uzCell, urCell=f.urCell)
-    _save(run, opts.outputFile)
+    _finish(run, opts.outputFile)
     return run
 
 
@@ -236,6 +298,12 @@ def run_tornado_implicit(m, y0, startTime, endTime, N, opts=None, quiet=False):
     assert abs(startTime + steps * dt - endTime) < 1e-8 and round(startTime / dt) % N == 0
     stride = int(round(opts.snapshotSeconds / dt))
     saveSteps = np.unique(np.concatenate([np.arange(0, steps + 1, stride), [steps]]))
+    assert stride % N == 0, "Snapshots must fall on frozen-window boundaries."
+    done, partial = _existing_run(opts.outputFile, y0, startTime=startTime, endTime=endTime, N=N, dt=dt)
+    if done is not None:
+        if not quiet:
+            print(f"Already complete: {os.path.normpath(opts.outputFile)}", flush=True)
+        return done
     cfg = SimpleNamespace(**vars(m.c)); cfg.T = endTime
     run = SimpleNamespace(config=cfg, startTime=startTime, endTime=endTime, N=N, method="implicit")
     run.t = startTime + saveSteps * dt; run.snapshotSteps = int(round(startTime / dt)) + saveSteps
@@ -258,8 +326,13 @@ def run_tornado_implicit(m, y0, startTime, endTime, N, opts=None, quiet=False):
         q = 2 * np.pi * np.sum(m.r[m.outlet] * f.uz[-1, m.outlet]) * m.dr
         run.fluxRelativeError[k] = abs(q - m.inletFlow) / m.inletFlow
 
-    record(impulse); timer = time.perf_counter()
-    for k in range(1, steps + 1):
+    record(impulse); timer = lastSave = time.perf_counter(); start = 0
+    if partial is not None:
+        state.count = _restore(run, partial, ["snapshots", "pressureSnapshots"] + names,
+                               ["maximumRateDt", "assemblySeconds", "factorSeconds", "refreshes"])
+        state.y = run.snapshots[:, state.count].copy(); start = int(saveSteps[state.count])
+        print(f"Resuming {os.path.basename(opts.outputFile)} from t={run.t[state.count]:g} s", flush=True)
+    for k in range(start + 1, steps + 1):
         if (k - 1) % N == 0:
             ctx = tornado_implicit_context(m, state.y)
             run.assemblySeconds += ctx.assemblySeconds; run.factorSeconds += ctx.factorSeconds
@@ -272,6 +345,7 @@ def run_tornado_implicit(m, y0, startTime, endTime, N, opts=None, quiet=False):
         if sampled:
             assert state.residual < 1e-10, "Implicit predictor residual exceeds tolerance."
             state.count += 1; record(impulse)
+            lastSave = _save_partial(run, opts.outputFile, state.count, saveSteps.size, lastSave)
         if k % int(round(opts.progressSeconds / dt)) == 0:
             _checkpoint(opts.outputFile, config=m.c, time=startTime + k * dt, N=N, y=state.y)
             if not quiet:
@@ -282,5 +356,5 @@ def run_tornado_implicit(m, y0, startTime, endTime, N, opts=None, quiet=False):
     run.finalFields = SimpleNamespace(uz=f.uz, ur=f.ur, utheta=f.utheta, uzCell=f.uzCell, urCell=f.urCell)
     run.pressure = m.c.rho * impulse / dt
     run.status = "complete"; run.seconds = time.perf_counter() - timer
-    _save(run, opts.outputFile)
+    _finish(run, opts.outputFile)
     return run

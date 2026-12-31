@@ -1,0 +1,137 @@
+{
+  "date": "2026-12-01",
+  "fullGrid": [
+    176,
+    128
+  ],
+  "fullVelocityCoordinates": 67328,
+  "fullOrder2LiftCoordinates": 4533126913,
+  "fullOrder2RealVectorBytes": 36265015304,
+  "fullOrder2TimeSystemOrder10Steps": 45331269130,
+  "fullOrder2SystemQubits10Steps": 37,
+  "fullGridSpatialApproximation": false,
+  "explicitExamplesAreGalerkinApproximations": true,
+  "matlabValidationPassed": true,
+  "matlabParseErrors": [],
+  "quantumCircuitExecuted": false,
+  "nativeChecks": {
+    "matlab_algebra_checks": {
+      "maxLiftResidual": 0.0,
+      "maxDecodeError": 1.1120433684222327e-16,
+      "maxHermitianError": 0.0
+    },
+    "matlab_full_grid_checks": {
+      "Jerror": 1.964799368626309e-16,
+      "Qerror": 2.0741426831346133e-13,
+      "dError": 3.696731439993895e-12,
+      "originalMatlabReplayError": 0.0,
+      "maxReducedCoefficientError": 1.3945832574478692e-14
+    },
+    "matlab_rebuild_checks": {
+      "maxLiftResidual": 0.0,
+      "maxDecodeError": 5.677536418325653e-17,
+      "maxHermitianError": 0.0
+    },
+    "matlab_interface_checks": {
+      "classicalInterfaceResidual": 2.22044497340464e-16,
+      "exampleCount": 7.0,
+      "quantumCircuitExecuted": 0.0
+    },
+    "matlab_restart_checks": {
+      "maxResidual": 1.2412809710617172e-16,
+      "maxImaginaryPart": 5.5510607404560406e-17,
+      "quantumCircuitExecuted": 0.0,
+      "classicalOnly": 1.0
+    },
+    "matlab_fullspec_checks": {
+      "BdivergenceError": 4.164374425909725e-18,
+      "QdivergenceError": 2.3146289697225673e-16
+    }
+  },
+  "examples": [
+    {
+      "file": "carleman_r02_order1.mat",
+      "modes": 2,
+      "order": 1,
+      "fineSteps": 10,
+      "durationSeconds": 0.1,
+      "liftDimension": 3,
+      "timeSystemOrder": 30,
+      "paddedHermitianOrder": 64,
+      "systemRegisterQubits": 6,
+      "spatialApproximation": true
+    },
+    {
+      "file": "carleman_r02_order2.mat",
+      "modes": 2,
+      "order": 2,
+      "fineSteps": 10,
+      "durationSeconds": 0.1,
+      "liftDimension": 7,
+      "timeSystemOrder": 70,
+      "paddedHermitianOrder": 256,
+      "systemRegisterQubits": 8,
+      "spatialApproximation": true
+    },
+    {
+      "file": "carleman_r02_order2_steps2.mat",
+      "modes": 2,
+      "order": 2,
+      "fineSteps": 2,
+      "durationSeconds": 0.02,
+      "liftDimension": 7,
+      "timeSystemOrder": 14,
+      "paddedHermitianOrder": 32,
+      "systemRegisterQubits": 5,
+      "spatialApproximation": true
+    },
+    {
+      "file": "carleman_r04_order1.mat",
+      "modes": 4,
+      "order": 1,
+      "fineSteps": 10,
+      "durationSeconds": 0.1,
+      "liftDimension": 5,
+      "timeSystemOrder": 50,
+      "paddedHermitianOrder": 128,
+      "systemRegisterQubits": 7,
+      "spatialApproximation": true
+    },
+    {
+      "file": "carleman_r04_order2.mat",
+      "modes": 4,
+      "order": 2,
+      "fineSteps": 10,
+      "durationSeconds": 0.1,
+      "liftDimension": 21,
+      "timeSystemOrder": 210,
+      "paddedHermitianOrder": 512,
+      "systemRegisterQubits": 9,
+      "spatialApproximation": true
+    },
+    {
+      "file": "carleman_r08_order1.mat",
+      "modes": 8,
+      "order": 1,
+      "fineSteps": 10,
+      "durationSeconds": 0.1,
+      "liftDimension": 9,
+      "timeSystemOrder": 90,
+      "paddedHermitianOrder": 256,
+      "systemRegisterQubits": 8,
+      "spatialApproximation": true
+    },
+    {
+      "file": "carleman_r08_order2.mat",
+      "modes": 8,
+      "order": 2,
+      "fineSteps": 10,
+      "durationSeconds": 0.1,
+      "liftDimension": 73,
+      "timeSystemOrder": 730,
+      "paddedHermitianOrder": 2048,
+      "systemRegisterQubits": 11,
+      "spatialApproximation": true
+    }
+  ]
+}

@@ -39,6 +39,18 @@ matlab_tornado package (UDF inlet, graded mesh, Carleman, perturbation, full sca
   full-scale-carleman           paired full-scale Carleman, 400->600 s       [START_FULL_SCALE_CARLEMAN.m]
   analyze-full-scale                                                         [WAIT_AND_ANALYZE_FULL_SCALE.m]
   full-scale-plots              redraw the full-scale figures from the bundled MATLAB CSVs (no simulation)
+  all-studies                   every study above in order (not full scale); stop any time, rerun to continue
+
+carleman_hhl_full_scale package (Carleman linear systems + external HHL interface):
+  carleman-hhl-start            load the smallest example (inputs only)      [START_HERE.m]
+  carleman-hhl-validate         algebra/decoder + solver/restart interface checks (classical)
+                                                                             [validate_package.m, validation/test_*.m]
+  carleman-hhl-validate-full-grid  this port vs the supplied MATLAB full-grid data and replay
+                                                                             [validate_full_grid.m]
+  carleman-hhl-build-examples   rebuild data/ and examples/ into output/tornado/carleman_hhl_full_scale_py
+                                                                             [build_carleman_examples.m]
+  carleman-hhl-build-full-grid  rebuild full_grid_polynomial.mat into the same folder
+                                                                             [build_full_grid_data.m]
 
 The WAIT_AND_ANALYZE_* scripts poll until runs finish; here the analyze-* commands
 run once and report any missing input instead. Everything is written under
@@ -515,6 +527,82 @@ def cmd_plots(args):
     plots.plot_matrix_conditioning(exact, tiny, out)
 
 
+STUDY_CHAIN = [
+    ("profile-inlet", "88x64 UDF marching, N=1,5,10 (~20 min)"),
+    ("fine-grid-marching", "176x128 uniform UDF marching (~15 min)"),
+    ("ground-refined-marching", "176x128 ground-refined UDF marching (~15 min)"),
+    ("compare-fine-grid", "88x64 vs 176x128 comparison"),
+    ("compare-ground-refined", "uniform vs ground-refined comparison"),
+    ("check-flow-steadiness", "unsteadiness diagnostics"),
+    ("inspect-circulation", "meridional streamfunction of the 88x64 run"),
+    ("carleman-test", "dense Carleman orders 1-3 on 11x8 (~5 min)"),
+    ("fine-carleman", "full-grid Carleman, 88x64 and 176x128 (~5 min)"),
+    ("long-time-perturbation", "176x128 reference 200->600 s and paired disturbances (~1 hr)"),
+    ("restarted-carleman", "own-state Carleman windows 200->210 s (~20 min)"),
+    ("analyze-long-time-perturbation", "perturbation analysis and figures"),
+    ("extended-frozen", "frozen and disturbed runs 300->600 s (~2 hr)"),
+    ("extended-carleman", "Carleman runs 210->300 s (~1.5 hr)"),
+    ("analyze-extended", "error-accumulation analysis and figures"),
+    ("explicit-implicit-trial", "implicit and explicit runs 200->220 s (~40 min)"),
+    ("explicit-implicit-references", "finer-dt explicit references (~30 min)"),
+    ("analyze-explicit-implicit", "explicit/implicit analysis and figures"),
+]
+CHAIN_DIR = os.path.join(OUTPUT_DIR, ".study_chain")
+
+
+def cmd_all_studies(args):
+    """Run every matlab_tornado study in order; safe to stop and run again.
+
+    Finished stages are marked in output/tornado/.study_chain/ and skipped. Inside a stage,
+    each long run saves itself about every 10 minutes and continues from there.
+    Delete a stage's .done file to redo it.
+    """
+    import time
+    os.makedirs(CHAIN_DIR, exist_ok=True)
+    for k, (name, what) in enumerate(STUDY_CHAIN, start=1):
+        marker = os.path.join(CHAIN_DIR, name + ".done")
+        if os.path.isfile(marker):
+            print(f"[{k}/{len(STUDY_CHAIN)}] {name}: already done", flush=True)
+            continue
+        print(f"\n[{k}/{len(STUDY_CHAIN)}] {name}: {what}", flush=True)
+        clock = time.perf_counter()
+        COMMANDS[name](SimpleNamespace(T=None, input=None, grid=None))
+        with open(marker, "w") as fh:
+            fh.write(f"finished {time.strftime('%Y-%m-%d %H:%M:%S')} in {time.perf_counter() - clock:.0f} s\n")
+        print(f"[{k}/{len(STUDY_CHAIN)}] {name}: done in {(time.perf_counter() - clock) / 60:.1f} min", flush=True)
+    print("\nAll studies complete.")
+
+
+def cmd_carleman_hhl_start(args):
+    from tornado_sim.carleman_hhl import start_here
+    start_here()
+
+
+def cmd_carleman_hhl_validate(args):
+    from tornado_sim.carleman_hhl import test_restart_interface, test_solver_interface, validate_package
+    print("validate_package:", vars(validate_package()))
+    print("test_solver_interface:", vars(test_solver_interface()))
+    print("test_restart_interface:", vars(test_restart_interface()))
+    print("Classical package checks passed. No HHL circuit was executed.")
+
+
+def cmd_carleman_hhl_validate_full_grid(args):
+    from tornado_sim.carleman_hhl import validate_full_grid
+    print("validate_full_grid:", vars(validate_full_grid()))
+    print("Full-grid dimension and coefficient-access checks passed.")
+
+
+def cmd_carleman_hhl_build_examples(args):
+    from tornado_sim.carleman_hhl import build_carleman_examples
+    for path in build_carleman_examples():
+        print("wrote", path)
+
+
+def cmd_carleman_hhl_build_full_grid(args):
+    from tornado_sim.carleman_hhl import build_full_grid_data
+    print("wrote", build_full_grid_data())
+
+
 COMMANDS = {
     "start-here": cmd_start_here, "no-slip": cmd_no_slip, "88x64-hhl": cmd_88x64_hhl,
     "export-88x64": cmd_export_88x64, "export-exact-coarse": cmd_export_exact_coarse,
@@ -532,7 +620,11 @@ COMMANDS = {
     "explicit-implicit-references": cmd_explicit_implicit_references,
     "analyze-explicit-implicit": cmd_analyze_explicit_implicit, "full-scale": cmd_full_scale,
     "full-scale-carleman": cmd_full_scale_carleman, "analyze-full-scale": cmd_analyze_full_scale,
-    "full-scale-plots": cmd_full_scale_plots,
+    "full-scale-plots": cmd_full_scale_plots, "all-studies": cmd_all_studies,
+    "carleman-hhl-start": cmd_carleman_hhl_start, "carleman-hhl-validate": cmd_carleman_hhl_validate,
+    "carleman-hhl-validate-full-grid": cmd_carleman_hhl_validate_full_grid,
+    "carleman-hhl-build-examples": cmd_carleman_hhl_build_examples,
+    "carleman-hhl-build-full-grid": cmd_carleman_hhl_build_full_grid,
 }
 
 
