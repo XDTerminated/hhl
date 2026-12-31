@@ -7,12 +7,14 @@ requires-python = ">=3.13"
 dependencies = [
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
+    "qdk>=1.35.0",
     "scipy>=1.18.1",
 ]
 
 [project.scripts]
 tornado = "hhl.tornado.cli:main"
 shear-minimal = "hhl.shear.minimal:main"
+quantum = "hhl.quantum.cli:main"
 shear-multislab = "hhl.shear.reduced_multislab:main"
 
 [build-system]

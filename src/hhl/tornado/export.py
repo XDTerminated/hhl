@@ -36,10 +36,11 @@ def export_tornado_hhl(inputFile, opts=None, verbose=True):
     opts.stateTime = getattr(opts, "stateTime", 200)
     opts.N = getattr(opts, "N", 10)
     opts.smallN = getattr(opts, "smallN", 4)
+    opts.fullOnly = getattr(opts, "fullOnly", False)  # skip the two-mode surrogate
     if not hasattr(opts, "outputDir"):
         opts.outputDir = os.path.join(os.path.dirname(inputFile), "hhl_handoff")
     assert opts.N >= 1 and opts.N == int(opts.N)
-    assert opts.smallN >= 2 and opts.smallN % 2 == 0
+    assert opts.fullOnly or (opts.smallN >= 2 and opts.smallN % 2 == 0)
     source = load_results(inputFile)
     m = tornado_build(source.config)
     c = m.c
@@ -91,6 +92,15 @@ def export_tornado_hhl(inputFile, opts=None, verbose=True):
     fullSystem.description = (
         "Exact full frozen saddle system in weighted nondimensional coordinates; no spatial reduction."
     )
+    if opts.fullOnly:
+        savemat_struct(os.path.join(opts.outputDir, "full_frozen_system.mat"), fullSystem=fullSystem)
+        handoff = SimpleNamespace(
+            fullOrder=fullSystem.A.shape[0],
+            fullNonzeros=fullSystem.A.nnz,
+            fullResidual=fullSystem.relativeResidual,
+            outputDir=opts.outputDir,
+        )
+        return handoff, fullSystem, None
 
     # A tiny Galerkin model derived from this same frozen operator. This is a
     # two-mode spatial approximation, NOT an exact reduction of the full flow.

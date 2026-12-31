@@ -12,8 +12,9 @@ There are two test problems:
   at full scale (1100 m tall).
 
 The repo prepares the matrices, right-hand sides and classical reference
-solutions. **It does not contain an HHL circuit.** You supply the solver, as
-described in [Plugging in an HHL solver](#plugging-in-an-hhl-solver).
+solutions. It also simulates HHL classically on the Carleman and one-step tornado systems, and
+estimates what HHL would cost on a fault-tolerant quantum computer. To use your own
+solver, see [Plugging in an HHL solver](#plugging-in-an-hhl-solver).
 
 ## Quick start
 
@@ -22,6 +23,8 @@ Install [uv](https://docs.astral.sh/uv/), then run from the repo root:
 ```sh
 uv run shear-minimal       # build one small system
 uv run tornado --help      # list every tornado command
+uv run quantum cost        # estimate the cost of running HHL
+uv run quantum qdk         # check the cost with Microsoft's QDK
 uv run pytest -n 4         # run the tests
 ```
 
@@ -34,6 +37,7 @@ to `output/`, which git ignores.
 src/hhl/
   shear/        unstable-shear systems
   tornado/      tornado model, studies, Carleman systems and command line
+  quantum/      HHL simulation and cost estimates
 tests/          self-checks and comparisons with the MATLAB results
 matlab/
   shear/        the two unstable-shear scripts
@@ -42,6 +46,7 @@ matlab/
 data/
   tornado/      MATLAB reference results and exported HHL matrices
   carleman/     Carleman inputs, ready-made example systems, validation results
+  quantum/      matrix facts used by the cost estimates
 docs/           physics, methods and results
 ```
 
@@ -65,12 +70,24 @@ Run commands as `uv run tornado <command>`. Common ones:
 | `full-scale-plots` | Redraw the full-scale figures from the saved tables |
 | `all-studies` | Run every simulator-scale study; takes hours, and can be stopped and rerun to continue |
 
+## HHL simulation and cost
+
+| Command | What it does |
+|---|---|
+| `uv run quantum simulate` | HHL on the Carleman examples and the one-step tornado system |
+| `uv run quantum cost` | Qubits, T gates, time and energy for those systems, and a comparison with the paper's Table 7 |
+| `uv run quantum qdk` | The same circuit written in Q#, counted and costed with Microsoft's QDK |
+
+The findings are in [HHL simulation and cost estimates](docs/hhl-cost.md).
+
 ## Documentation
 
 - [Tornado model and exported matrices](docs/tornado-model.md)
 - [No-slip ground runs](docs/no-slip.md)
 - [Conditioning](docs/conditioning.md)
 - [Matrix validation](docs/matrix-validation.md)
+- [One-step system (N=1)](docs/n1-system.md)
+- [HHL simulation and cost estimates](docs/hhl-cost.md)
 - [Full-scale case](docs/full-scale-case.md) and its [results](docs/full-scale-results.md)
 - [Carleman systems and HHL interface](docs/carleman.md)
 

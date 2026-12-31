@@ -5,9 +5,10 @@ if nargin<2, opts=struct; end
 if ~isfield(opts,'stateTime'), opts.stateTime=200; end
 if ~isfield(opts,'N'), opts.N=10; end
 if ~isfield(opts,'smallN'), opts.smallN=4; end
+if ~isfield(opts,'fullOnly'), opts.fullOnly=false; end
 if ~isfield(opts,'outputDir'), opts.outputDir=fullfile(fileparts(inputFile),'hhl_handoff'); end
 assert(opts.N>=1 && opts.N==fix(opts.N));
-assert(opts.smallN>=2 && mod(opts.smallN,2)==0);
+assert(opts.fullOnly || (opts.smallN>=2 && mod(opts.smallN,2)==0));
 loaded=load(inputFile,'results'); source=loaded.results; c=source.config;
 m=tornado_build(c); c=m.c;
 times=source.reference.snapshotSteps*c.dt;
@@ -53,6 +54,16 @@ fullSystem.Lref=Lref; fullSystem.Uref=Uref;
 fullSystem.relativeResidual=norm(fullSystem.A*fullSystem.reference-fullSystem.rhs)/norm(fullSystem.rhs);
 assert(fullSystem.relativeResidual<1e-10);
 fullSystem.description='Exact full frozen saddle system in weighted nondimensional coordinates; no spatial reduction.';
+
+if opts.fullOnly
+    if ~isfolder(opts.outputDir), mkdir(opts.outputDir); end
+    save(fullfile(opts.outputDir,'full_frozen_system.mat'),'fullSystem','-v7');
+    handoff.fullOrder=size(fullSystem.A,1);
+    handoff.fullNonzeros=nnz(fullSystem.A);
+    handoff.fullResidual=fullSystem.relativeResidual;
+    handoff.outputDir=opts.outputDir;
+    return
+end
 
 % A tiny Galerkin model derived from this same frozen operator. This is a
 % two-mode spatial approximation, NOT an exact reduction of the full flow.
